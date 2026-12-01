@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && 'k3s-homelab' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -34,7 +34,7 @@ jobs:
   publish:
     needs: verify
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    runs-on: k3s-homelab
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
