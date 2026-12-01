@@ -1,0 +1,52 @@
+{
+  "name": "@locklabs/ui",
+  "version": "1.0.0",
+  "description": "Unified LockLab Bunkr-style Navbar, claim-based App Switcher, Modular Admin Control Plane, Profile Workspace, and Playwright shell contract suite",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/locklabs/locklab-kit.git",
+    "directory": "packages/ui"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "public"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./src/index.js",
+  "exports": {
+    ".": {
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs",
+      "default": "./dist/index.mjs"
+    },
+    "./testing": {
+      "import": "./dist/testing/shellContract.mjs",
+      "require": "./dist/testing/shellContract.cjs",
+      "default": "./dist/testing/shellContract.mjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "peerDependencies": {
+    "@locklabs/theme": "workspace:^",
+    "lucide-react": ">=0.450.0",
+    "react": "^18.0.0 || ^19.0.0",
+    "react-dom": "^18.0.0 || ^19.0.0",
+    "@playwright/test": ">=1.40.0",
+    "@axe-core/playwright": ">=4.8.0"
+  },
+  "peerDependenciesMeta": {
+    "@playwright/test": {
+      "optional": true
+    },
+    "@axe-core/playwright": {
+      "optional": true
+    }
+  }
+}

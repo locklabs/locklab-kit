@@ -1,0 +1,50 @@
+{
+  "name": "@locklabs/theme",
+  "version": "1.0.0",
+  "description": "Canonical LockLab #04 Spatial Ceramic Velvet Frosted M3 tokens, Tailwind preset, and 3-axis ThemeProvider",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/locklabs/locklab-kit.git",
+    "directory": "packages/theme"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "public"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./src/index.js",
+  "exports": {
+    ".": {
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs",
+      "default": "./dist/index.mjs"
+    },
+    "./tokens.css": "./dist/tokens.css",
+    "./tailwind-preset": {
+      "import": "./dist/tailwind-preset.mjs",
+      "require": "./dist/tailwind-preset.cjs",
+      "default": "./dist/tailwind-preset.cjs"
+    },
+    "./anti-fouc": {
+      "import": "./dist/anti-fouc.mjs",
+      "require": "./dist/anti-fouc.cjs",
+      "default": "./dist/anti-fouc.mjs"
+    }
+  },
+  "files": [
+    "dist",
+    "src/tokens.css"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0"
+  },
+  "devDependencies": {
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17"
+  }
+}
