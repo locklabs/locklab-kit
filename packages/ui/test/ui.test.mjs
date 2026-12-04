@@ -203,3 +203,41 @@ test('LockLabProfileShell renders Identity, Appearance (10 palettes), PWA before
   const gateBlocked = renderToStaticMarkup(React.createElement(LockLabAdminGate, { loading: false, isAuthorized: false }));
   assert.match(gateBlocked, /Administrator Access Required/);
 });
+
+test('LockLabNavbar renders declarative mobile account menu and omits redundant "/" app-menu trigger', () => {
+  const homeOnlyHtml = renderToStaticMarkup(
+    React.createElement(
+      ThemeProvider,
+      null,
+      React.createElement(LockLabNavbar, {
+        appName: 'GachaWheel',
+        navItems: [{ href: '/', label: 'Rooms' }],
+        user: { id: 'u1', nickname: 'Kai', authenticated: true, isAdmin: false }
+      })
+    )
+  );
+  assert.match(homeOnlyHtml, /data-locklab-zone="brand-name"/);
+  assert.match(homeOnlyHtml, /data-locklab-zone="mobile-right"/);
+  assert.match(homeOnlyHtml, /data-locklab-mobile-trigger="account"/);
+  assert.doesNotMatch(homeOnlyHtml, /data-locklab-mobile-trigger="app-menu"/);
+
+  const subrouteHtml = renderToStaticMarkup(
+    React.createElement(
+      ThemeProvider,
+      null,
+      React.createElement(LockLabNavbar, {
+        appName: 'Dumbass Bingo',
+        navItems: [{ href: '/tiles', label: 'Tile Pool' }],
+        menuItems: [
+          { id: 'docs', href: '/docs', label: 'How to Play & Rules' },
+          { id: 'logs', href: '/logs', label: 'Audit Logs', section: 'Admin Only', tone: 'info' }
+        ],
+        menuLabel: 'More options',
+        user: { id: 'a1', nickname: 'Admin', authenticated: true, isAdmin: true }
+      })
+    )
+  );
+  assert.match(subrouteHtml, /data-locklab-mobile-trigger="app-menu"/);
+  assert.match(subrouteHtml, /data-locklab-mobile-trigger="account"/);
+  assert.match(subrouteHtml, /aria-label="More options"/);
+});

@@ -16,7 +16,8 @@ export async function assertLockLabShellContract({
   storagePrefix = 'locklab',
   styles = ['glass', 'material', 'metro'],
   themes = ['light', 'dark'],
-  checkHorizontalOverflow = true
+  checkHorizontalOverflow = true,
+  checkMobileHeader = true
 }) {
   const origin = baseUrl.replace(/\/+$/, '');
 
@@ -87,6 +88,123 @@ export async function assertLockLabShellContract({
   const initialLabel = await toggleBtn.getAttribute('aria-label');
   await toggleBtn.click();
   await expect(toggleBtn).not.toHaveAttribute('aria-label', initialLabel);
+
+  // 1b. Verify responsive mobile header (360px & 390px): no title truncation, zero overlap, popovers cleanly in-bounds
+  if (checkMobileHeader) {
+    const originalViewport = page.viewportSize() || { width: 1280, height: 900 };
+    try {
+      for (const vp of [{ width: 360, height: 800 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(vp);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow, `Mobile header (${vp.width}px) horizontal overflow`).toBeLessThanOrEqual(2);
+
+        const mHeaderBox = await header.boundingBox();
+        expect(mHeaderBox).toBeTruthy();
+        expect(mHeaderBox.height).toBeGreaterThanOrEqual(56);
+        expect(mHeaderBox.height).toBeLessThanOrEqual(76);
+
+        const brandSpan = header.locator('[data-locklab-zone="brand-name"]');
+        await expect(brandSpan).toBeVisible();
+        const brandTruncated = await brandSpan.evaluate(el => el.scrollWidth > el.clientWidth + 1);
+        expect(brandTruncated, `Brand name must not truncate on ${vp.width}px mobile viewport`).toBe(false);
+
+        await expect(universalRight).toBeHidden();
+        const mobileRight = nav.locator('[data-locklab-zone="mobile-right"]');
+        await expect(mobileRight).toBeVisible();
+
+        const leftZone = header.locator('[data-locklab-zone="left"]');
+        const leftBox = await leftZone.boundingBox();
+        const mRightBox = await mobileRight.boundingBox();
+        expect(leftBox && mRightBox).toBeTruthy();
+        expect(
+          leftBox.x + leftBox.width,
+          `Left and right header zones must not overlap on ${vp.width}px`
+        ).toBeLessThanOrEqual(mRightBox.x + 1);
+
+        const mobileTargets = await header.locator('a, button').evaluateAll(els =>
+          els
+            .filter(el => el.getClientRects().length > 0)
+            .map(el => {
+              const r = el.getBoundingClientRect();
+              return { text: (el.textContent || el.getAttribute('aria-label') || '').trim(), w: r.width, h: r.height };
+            })
+        );
+        for (const t of mobileTargets) {
+          expect(t.h, `Mobile header target "${t.text}" (${vp.width}px) height >= 44px`).toBeGreaterThanOrEqual(43.5);
+          expect(t.w, `Mobile header target "${t.text}" (${vp.width}px) width >= 44px`).toBeGreaterThanOrEqual(43.5);
+        }
+      }
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      const accountTrigger = nav.locator('[data-locklab-mobile-trigger="account"]');
+      await expect(accountTrigger).toBeVisible();
+      await accountTrigger.click();
+
+      const accountPopover = page.locator('[data-locklab-popover="account"]');
+      await expect(accountPopover).toBeVisible();
+      await expect(accountPopover.locator('[role="menu"]')).toBeVisible();
+      const popBox = await accountPopover.boundingBox();
+      expect(popBox).toBeTruthy();
+      expect(popBox.x).toBeGreaterThanOrEqual(0);
+      expect(popBox.x + popBox.width).toBeLessThanOrEqual(391);
+
+      const mobileProfileLink = accountPopover.locator('a[href="/profile"]');
+      await expect(mobileProfileLink).toBeVisible();
+      expect((await mobileProfileLink.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
+
+      const mobileThemeBtn = accountPopover.locator('button[aria-label*="Switch to "]');
+      await expect(mobileThemeBtn).toBeVisible();
+      expect((await mobileThemeBtn.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
+
+      if (expectAdminLink) {
+        const mobileAdminLink = accountPopover.locator('a[href="/admin"]');
+        await expect(mobileAdminLink).toBeVisible();
+        expect((await mobileAdminLink.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
+      }
+
+      if (AxeBuilder) {
+        const axeMenu = await new AxeBuilder({ page })
+          .include('[data-locklab-popover="account"]')
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+          .analyze();
+        expect(
+          axeMenu.violations,
+          `Mobile account menu Axe violations: ${JSON.stringify(axeMenu.violations.map(v => v.id))}`
+        ).toEqual([]);
+      }
+
+      await page.keyboard.press('Escape');
+      await expect(accountPopover).toBeHidden();
+
+      const appMenuTrigger = nav.locator('[data-locklab-mobile-trigger="app-menu"]');
+      if ((await appMenuTrigger.count()) > 0 && (await appMenuTrigger.isVisible())) {
+        await appMenuTrigger.click();
+        const appPopover = page.locator('[data-locklab-popover="mobile-app"]');
+        await expect(appPopover).toBeVisible();
+        await expect(appPopover.locator('[role="menu"]').first()).toBeVisible();
+        const appPopBox = await appPopover.boundingBox();
+        expect(appPopBox).toBeTruthy();
+        expect(appPopBox.x).toBeGreaterThanOrEqual(0);
+        expect(appPopBox.x + appPopBox.width).toBeLessThanOrEqual(391);
+
+        if (AxeBuilder) {
+          const axeAppMenu = await new AxeBuilder({ page })
+            .include('[data-locklab-popover="mobile-app"]')
+            .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+            .analyze();
+          expect(
+            axeAppMenu.violations,
+            `Mobile app menu Axe violations: ${JSON.stringify(axeAppMenu.violations.map(v => v.id))}`
+          ).toEqual([]);
+        }
+
+        await page.keyboard.press('Escape');
+        await expect(appPopover).toBeHidden();
+      }
+    } finally {
+      await page.setViewportSize(originalViewport);
+    }
+  }
 
   // 2. Verify /admin Control Plane tablist keyboard accessibility & Live Logs tab
   if (expectAdminLink && adminPath) {
