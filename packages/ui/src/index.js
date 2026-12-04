@@ -2,6 +2,8 @@ export { LockLabAppShell } from './shell/LockLabAppShell.jsx';
 export { LockLabNavbar } from './shell/LockLabNavbar.jsx';
 export { LockLabAppSwitcher, resolveAppsDirectoryUrl, filterSwitcherApps } from './shell/LockLabAppSwitcher.jsx';
 export { LockLabAdminShell } from './admin/LockLabAdminShell.jsx';
+export { LockLabAdminOverview } from './admin/LockLabAdminOverview.jsx';
+export { LockLabAdminGate } from './admin/LockLabAdminGate.jsx';
 export { LiveLogsTab } from './admin/tabs/LiveLogsTab.jsx';
 export { SystemConfigTab } from './admin/tabs/SystemConfigTab.jsx';
 export { DatabaseTab } from './admin/tabs/DatabaseTab.jsx';

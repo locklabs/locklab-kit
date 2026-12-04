@@ -1,10 +1,12 @@
 import React, { useState, useCallback, useRef, useMemo } from 'react';
-import { X, Shield, Terminal, Sliders, Database, Users } from 'lucide-react';
+import { X, Shield, Terminal, Sliders, Database, Users, Server } from 'lucide-react';
 import { useFocusTrap } from '../hooks/useFocusTrap.js';
 import LiveLogsTab from './tabs/LiveLogsTab.jsx';
 import SystemConfigTab from './tabs/SystemConfigTab.jsx';
 import DatabaseTab from './tabs/DatabaseTab.jsx';
 import UsersTab from './tabs/UsersTab.jsx';
+
+const UNIVERSAL_IDS = new Set(['overview', 'users', 'settings', 'database', 'logs']);
 
 export function LockLabAdminShell({
   isOpen = true,
@@ -12,65 +14,92 @@ export function LockLabAdminShell({
   inline = true,
   initialTab,
   title = 'Administration Control Plane',
+  titleId = 'locklab-admin-panel-title',
   subtitle = 'Runtime configuration, schema migrations, structured audit logs, and RBAC',
+  overviewTab = null,
   appTabs = [],
   sharedTabs = { logs: true, settings: true, database: true, users: true },
+  sharedTabOverrides = {},
   socket = null,
   currentUserId = null,
   adminFetch: customAdminFetch = null,
   usersTabProps = {}
 }) {
-  const tabs = useMemo(() => {
-    const builtIn = [];
-    if (sharedTabs?.logs !== false) {
-      builtIn.push({
-        id: 'logs',
-        label: 'Live Logs',
-        icon: Terminal,
-        render: ctx => <LiveLogsTab socket={ctx.socket} adminFetch={ctx.adminFetch} setActionStatus={ctx.setActionStatus} />
+  const { tabs, universalTabs, domainTabs } = useMemo(() => {
+    const appTabMap = new Map();
+    const extraTabs = [];
+    for (const t of appTabs) {
+      if (!t?.id) continue;
+      if (UNIVERSAL_IDS.has(t.id)) {
+        if (!appTabMap.has(t.id)) appTabMap.set(t.id, t);
+      } else if (!extraTabs.some(x => x.id === t.id)) {
+        extraTabs.push({ ...t, group: 'app' });
+      }
+    }
+
+    const universal = [];
+
+    const resolvedOverview = overviewTab
+      ? typeof overviewTab === 'function'
+        ? { id: 'overview', label: 'Overview', icon: Server, render: overviewTab }
+        : { id: 'overview', label: 'Overview', icon: Server, ...overviewTab }
+      : appTabMap.get('overview');
+
+    if (resolvedOverview?.render) {
+      universal.push({
+        id: 'overview',
+        label: 'Overview',
+        icon: Server,
+        group: 'universal',
+        render: resolvedOverview.render
       });
     }
-    if (sharedTabs?.settings !== false) {
-      builtIn.push({
-        id: 'settings',
-        label: 'System Config',
-        icon: Sliders,
-        render: ctx => <SystemConfigTab adminFetch={ctx.adminFetch} setActionStatus={ctx.setActionStatus} />
-      });
-    }
-    if (sharedTabs?.database !== false) {
-      builtIn.push({
-        id: 'database',
-        label: 'Database',
-        icon: Database,
-        render: ctx => <DatabaseTab adminFetch={ctx.adminFetch} setActionStatus={ctx.setActionStatus} />
-      });
-    }
-    if (sharedTabs?.users !== false) {
-      builtIn.push({
-        id: 'users',
-        label: 'Users & RBAC',
-        icon: Users,
-        render: ctx => (
+
+    if (sharedTabs?.users !== false || appTabMap.has('users') || sharedTabOverrides?.users) {
+      const renderFn =
+        sharedTabOverrides?.users ||
+        appTabMap.get('users')?.render ||
+        (ctx => (
           <UsersTab
             adminFetch={ctx.adminFetch}
             currentUserId={ctx.currentUserId}
             setActionStatus={ctx.setActionStatus}
             {...usersTabProps}
           />
-        )
-      });
+        ));
+      universal.push({ id: 'users', label: 'Users & RBAC', icon: Users, group: 'universal', render: renderFn });
     }
 
-    // Place overview-like app tabs first, insert domain tabs before logs, or let caller specify order cleanly
-    const ordered = [...appTabs, ...builtIn];
-    const seen = new Set();
-    return ordered.filter(t => {
-      if (!t?.id || seen.has(t.id)) return false;
-      seen.add(t.id);
-      return true;
-    });
-  }, [appTabs, sharedTabs, usersTabProps]);
+    if (sharedTabs?.settings !== false || appTabMap.has('settings') || sharedTabOverrides?.settings) {
+      const renderFn =
+        sharedTabOverrides?.settings ||
+        appTabMap.get('settings')?.render ||
+        (ctx => <SystemConfigTab adminFetch={ctx.adminFetch} setActionStatus={ctx.setActionStatus} />);
+      universal.push({ id: 'settings', label: 'System Config', icon: Sliders, group: 'universal', render: renderFn });
+    }
+
+    if (sharedTabs?.database !== false || appTabMap.has('database') || sharedTabOverrides?.database) {
+      const renderFn =
+        sharedTabOverrides?.database ||
+        appTabMap.get('database')?.render ||
+        (ctx => <DatabaseTab adminFetch={ctx.adminFetch} setActionStatus={ctx.setActionStatus} />);
+      universal.push({ id: 'database', label: 'Database', icon: Database, group: 'universal', render: renderFn });
+    }
+
+    if (sharedTabs?.logs !== false || appTabMap.has('logs') || sharedTabOverrides?.logs) {
+      const renderFn =
+        sharedTabOverrides?.logs ||
+        appTabMap.get('logs')?.render ||
+        (ctx => <LiveLogsTab socket={ctx.socket} adminFetch={ctx.adminFetch} setActionStatus={ctx.setActionStatus} />);
+      universal.push({ id: 'logs', label: 'Live Logs', icon: Terminal, group: 'universal', render: renderFn });
+    }
+
+    return {
+      tabs: [...universal, ...extraTabs],
+      universalTabs: universal,
+      domainTabs: extraTabs
+    };
+  }, [appTabs, overviewTab, sharedTabs, sharedTabOverrides, usersTabProps]);
 
   const [activeTab, setActiveTab] = useState(() => initialTab || tabs[0]?.id || 'logs');
   const [actionStatus, setActionStatus] = useState(null);
@@ -119,12 +148,40 @@ export function LockLabAdminShell({
     tabRefs.current[targetTab.id]?.focus();
   };
 
+  const renderTabButton = (tab, idx) => {
+    const Icon = tab.icon;
+    const selected = currentTab?.id === tab.id;
+    return (
+      <button
+        key={tab.id}
+        ref={el => { tabRefs.current[tab.id] = el; }}
+        id={`locklab-admin-tab-${tab.id}`}
+        data-locklab-tab-group={tab.group}
+        type="button"
+        role="tab"
+        tabIndex={selected ? 0 : -1}
+        aria-selected={selected}
+        aria-controls={`locklab-admin-panel-${tab.id}`}
+        onClick={() => setActiveTab(tab.id)}
+        onKeyDown={e => onTabKeyDown(e, idx)}
+        className={`min-h-[44px] px-3.5 border-b-2 text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap transition ${
+          selected
+            ? 'border-accent text-accent'
+            : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+        }`}
+      >
+        {Icon && <Icon className="w-4 h-4" aria-hidden="true" />}
+        <span>{tab.label}</span>
+      </button>
+    );
+  };
+
   return (
     <div
-      className={inline ? 'max-w-7xl mx-auto py-6 px-4' : 'fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto'}
+      className={inline ? 'max-w-7xl mx-auto py-6 px-4 sm:px-6' : 'fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto'}
       role={inline ? 'region' : 'dialog'}
       aria-modal={!inline ? 'true' : undefined}
-      aria-labelledby="locklab-admin-panel-title"
+      aria-labelledby={titleId}
     >
       <div
         ref={dialogRef}
@@ -136,7 +193,7 @@ export function LockLabAdminShell({
               <Shield className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <h1 id="locklab-admin-panel-title" className="text-base font-bold text-slate-900 dark:text-white">
+              <h1 id={titleId} className="text-base font-bold text-slate-900 dark:text-white">
                 {title}
               </h1>
               <p className="text-xs text-slate-600 dark:text-slate-400">{subtitle}</p>
@@ -168,32 +225,15 @@ export function LockLabAdminShell({
         )}
 
         <div className="flex border-b border-slate-200 dark:border-slate-800 surface-nav px-4 gap-1 overflow-x-auto" role="tablist" aria-label="Admin sections">
-          {tabs.map((tab, idx) => {
-            const Icon = tab.icon;
-            const selected = currentTab?.id === tab.id;
-            return (
-              <button
-                key={tab.id}
-                ref={el => { tabRefs.current[tab.id] = el; }}
-                id={`locklab-admin-tab-${tab.id}`}
-                type="button"
-                role="tab"
-                tabIndex={selected ? 0 : -1}
-                aria-selected={selected}
-                aria-controls={`locklab-admin-panel-${tab.id}`}
-                onClick={() => setActiveTab(tab.id)}
-                onKeyDown={e => onTabKeyDown(e, idx)}
-                className={`min-h-[44px] px-3.5 border-b-2 text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap transition ${
-                  selected
-                    ? 'border-accent text-accent'
-                    : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                {Icon && <Icon className="w-4 h-4" aria-hidden="true" />}
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
+          {universalTabs.map((tab, idx) => renderTabButton(tab, idx))}
+          {universalTabs.length > 0 && domainTabs.length > 0 && (
+            <span
+              role="separator"
+              aria-orientation="vertical"
+              className="my-2.5 mx-1.5 w-px bg-slate-200 dark:bg-slate-800 shrink-0"
+            />
+          )}
+          {domainTabs.map((tab, idx) => renderTabButton(tab, universalTabs.length + idx))}
         </div>
 
         {currentTab && (

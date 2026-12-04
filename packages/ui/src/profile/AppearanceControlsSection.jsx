@@ -23,7 +23,9 @@ const DEFAULT_PALETTES = [
   { id: 'system', label: 'OS Accent (Monet)', swatch: '#0284c7' },
   { id: 'blue', label: 'Cobalt Blue', swatch: '#0369a1' },
   { id: 'green', label: 'Emerald', swatch: '#047857' },
-  { id: 'orange', label: 'Amber', swatch: '#c2410c' }
+  { id: 'orange', label: 'Amber', swatch: '#c2410c' },
+  { id: 'purple', label: 'Amethyst', swatch: '#6d28d9' },
+  { id: 'rose', label: 'Sunset Coral', swatch: '#be123c' }
 ];
 
 export function AppearanceControlsSection({ palettes = DEFAULT_PALETTES }) {
@@ -96,6 +98,7 @@ export function AppearanceControlsSection({ palettes = DEFAULT_PALETTES }) {
             <button
               key={p.id}
               type="button"
+              data-palette-swatch={p.id}
               onClick={() => setPalette(p.id)}
               aria-pressed={palette === p.id}
               className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-2 border transition ${

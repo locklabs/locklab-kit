@@ -8,7 +8,10 @@ import {
   LockLabAppShell,
   LockLabNavbar,
   LockLabAdminShell,
+  LockLabAdminOverview,
+  LockLabAdminGate,
   LockLabProfileShell,
+  AppearanceControlsSection,
   resolveAppsDirectoryUrl,
   filterSwitcherApps
 } from '../dist/index.mjs';
@@ -106,5 +109,96 @@ test('LockLabAppShell + LockLabProfileShell + LockLabAdminShell render accessibl
   assert.match(html, /Users &amp; RBAC/);
   assert.equal(typeof cjsUi.LockLabNavbar, 'function');
   assert.equal(typeof cjsUi.LockLabAdminShell, 'function');
+  assert.equal(typeof cjsUi.LockLabAdminOverview, 'function');
+  assert.equal(typeof cjsUi.LockLabAdminGate, 'function');
   assert.equal(typeof assertLockLabShellContract, 'function');
+});
+
+test('Anchored Bookends topbar isolates appActions left of fixed universal-right order', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(
+      ThemeProvider,
+      null,
+      React.createElement(LockLabNavbar, {
+        appName: 'Bingo',
+        navItems: [{ href: '/tiles', label: 'Tile Pool' }],
+        appActions: React.createElement('button', { type: 'button' }, 'App Action'),
+        user: { id: 'u1', nickname: 'Player', authenticated: false, isAdmin: false }
+      })
+    )
+  );
+
+  const actionsIdx = html.indexOf('data-locklab-zone="app-actions"');
+  const universalIdx = html.indexOf('data-locklab-zone="universal-right"');
+  const signInIdx = html.indexOf('href="/signin"');
+  const profileIdx = html.indexOf('href="/profile"');
+  const themeIdx = html.indexOf('aria-label="Switch to ');
+
+  assert.ok(actionsIdx > 0 && universalIdx > actionsIdx);
+  assert.ok(signInIdx > universalIdx && profileIdx > signInIdx && themeIdx > profileIdx);
+});
+
+test('LockLabAdminShell puts universal tabs in canonical order before separator & app tabs', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(LockLabAdminShell, {
+      overviewTab: { render: () => React.createElement(LockLabAdminOverview, { metrics: [{ label: 'Users', value: 5 }], runtime: { version: '1.1.0', nodeVersion: 'v22', dialect: 'sqlite', memoryRssMb: 42 }, onRefresh: () => {} }) },
+      appTabs: [
+        { id: 'presets', label: 'Room Presets', render: () => React.createElement('div', null, 'Presets') },
+        { id: 'catalog', label: 'Anime Cache', render: () => React.createElement('div', null, 'Catalog') }
+      ],
+      sharedTabOverrides: {
+        users: () => React.createElement('div', null, 'Custom Users')
+      },
+      currentUserId: 'ADMIN001'
+    })
+  );
+
+  const ovIdx = html.indexOf('id="locklab-admin-tab-overview"');
+  const usIdx = html.indexOf('id="locklab-admin-tab-users"');
+  const stIdx = html.indexOf('id="locklab-admin-tab-settings"');
+  const dbIdx = html.indexOf('id="locklab-admin-tab-database"');
+  const lgIdx = html.indexOf('id="locklab-admin-tab-logs"');
+  const sepIdx = html.indexOf('role="separator"');
+  const appIdx = html.indexOf('id="locklab-admin-tab-presets"');
+
+  assert.ok(ovIdx > 0 && usIdx > ovIdx && stIdx > usIdx && dbIdx > stIdx && lgIdx > dbIdx);
+  assert.ok(sepIdx > lgIdx && appIdx > sepIdx);
+  assert.match(html, /Users &amp; RBAC/);
+});
+
+test('LockLabProfileShell renders Identity, Appearance (10 palettes), PWA before app sections', () => {
+  const profileHtml = renderToStaticMarkup(
+    React.createElement(
+      ThemeProvider,
+      null,
+      React.createElement(
+        LockLabProfileShell,
+        {
+          user: { id: 'u1', nickname: 'Kai', authenticated: true, email: 'k@lock.rip' },
+          pwaState: { isInstallable: false, isStandalone: false, appVersion: '2.9.0', shortCommit: 'abc1234' },
+          onUpdateNickname: async () => {},
+          onLogout: () => {}
+        },
+        React.createElement('section', null, 'App Unique Profile Card')
+      )
+    )
+  );
+
+  const idIdx = profileHtml.indexOf('aria-label="Account identity"');
+  const appAppearanceIdx = profileHtml.indexOf('aria-label="Dynamic platform appearance settings"');
+  const pwaIdx = profileHtml.indexOf('aria-label="Progressive Web App installation"');
+  const appSectionIdx = profileHtml.indexOf('data-locklab-zone="profile-app-sections"');
+
+  assert.ok(idIdx > 0 && appAppearanceIdx > idIdx && pwaIdx > appAppearanceIdx && appSectionIdx > pwaIdx);
+  assert.match(profileHtml, /v2\.9\.0 \(abc1234\)/);
+
+  const paletteHtml = renderToStaticMarkup(
+    React.createElement(ThemeProvider, null, React.createElement(AppearanceControlsSection))
+  );
+  for (const id of ['iris', 'shibuya', 'cobalt', 'crimson', 'system', 'blue', 'green', 'orange', 'purple', 'rose']) {
+    assert.ok(paletteHtml.includes(`data-palette-swatch="${id}"`), `Missing palette swatch ${id}`);
+  }
+
+  const gateBlocked = renderToStaticMarkup(React.createElement(LockLabAdminGate, { loading: false, isAuthorized: false }));
+  assert.match(gateBlocked, /Administrator Access Required/);
 });

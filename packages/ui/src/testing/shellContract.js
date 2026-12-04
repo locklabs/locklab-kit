@@ -31,9 +31,40 @@ export async function assertLockLabShellContract({
 
   const nav = header.locator('nav[aria-label="Primary navigation"]');
   await expect(nav).toBeVisible();
-  await expect(nav.locator('a[href="/profile"]')).toBeVisible();
+  const universalRight = nav.locator('[data-locklab-zone="universal-right"]');
+  await expect(universalRight).toBeVisible();
+  const profileLink = universalRight.locator('a[href="/profile"]');
+  await expect(profileLink).toBeVisible();
+  const adminLink = universalRight.locator('a[href="/admin"]');
   if (expectAdminLink) {
-    await expect(nav.locator('a[href="/admin"]')).toBeVisible();
+    await expect(adminLink).toBeVisible();
+  }
+
+  // Enforce Anchored Bookends geometry inside universal-right: Sign In? -> Admin? -> Profile -> Theme toggle
+  const themeBtn = universalRight.locator('button[aria-label*="Switch to "]');
+  await expect(themeBtn).toBeVisible();
+  const universalBox = await universalRight.boundingBox();
+  const profileBox = await profileLink.boundingBox();
+  const themeBox = await themeBtn.boundingBox();
+  expect(universalBox && profileBox && themeBox).toBeTruthy();
+  expect(profileBox.x).toBeLessThan(themeBox.x);
+  if (expectAdminLink) {
+    const adminBox = await adminLink.boundingBox();
+    expect(adminBox).toBeTruthy();
+    expect(adminBox.x).toBeLessThan(profileBox.x);
+  }
+  const signInLink = universalRight.locator('a[href="/signin"]');
+  if ((await signInLink.count()) > 0 && (await signInLink.isVisible())) {
+    const signInBox = await signInLink.boundingBox();
+    expect(signInBox).toBeTruthy();
+    expect(signInBox.x).toBeLessThan(profileBox.x);
+  }
+  const appActions = nav.locator('[data-locklab-zone="app-actions"]');
+  if ((await appActions.count()) > 0) {
+    const actionsBox = await appActions.boundingBox();
+    if (actionsBox && actionsBox.width > 0) {
+      expect(actionsBox.x + actionsBox.width).toBeLessThanOrEqual(universalBox.x + 1);
+    }
   }
 
   // Enforce >= 44px touch targets on primary header links & theme toggle
@@ -65,6 +96,29 @@ export async function assertLockLabShellContract({
     const tabs = tablist.locator('[role="tab"]');
     const tabCount = await tabs.count();
     expect(tabCount).toBeGreaterThanOrEqual(4);
+
+    // Enforce Universal-First Admin tab order & separator discipline
+    const tabMeta = await tabs.evaluateAll(els =>
+      els.map(el => ({
+        text: (el.textContent || '').trim(),
+        group: el.getAttribute('data-locklab-tab-group') || ''
+      }))
+    );
+    const canonicalUniversal = ['Overview', 'Users & RBAC', 'System Config', 'Database', 'Live Logs'];
+    let seenAppGroup = false;
+    let lastCanonicalIdx = -1;
+    for (const meta of tabMeta) {
+      if (meta.group === 'app') {
+        seenAppGroup = true;
+      } else if (meta.group === 'universal') {
+        expect(seenAppGroup, `Universal tab "${meta.text}" must come before app tabs`).toBe(false);
+        const idx = canonicalUniversal.indexOf(meta.text);
+        if (idx !== -1) {
+          expect(idx, `Universal tab "${meta.text}" out of canonical order`).toBeGreaterThan(lastCanonicalIdx);
+          lastCanonicalIdx = idx;
+        }
+      }
+    }
 
     // Activate Live Logs tab and verify severity & search controls exist
     const logsTab = tablist.getByRole('tab', { name: /Live Logs/i });
