@@ -158,11 +158,12 @@ test('LockLabAdminShell puts universal tabs in canonical order before separator 
   const stIdx = html.indexOf('id="locklab-admin-tab-settings"');
   const dbIdx = html.indexOf('id="locklab-admin-tab-database"');
   const lgIdx = html.indexOf('id="locklab-admin-tab-logs"');
-  const sepIdx = html.indexOf('role="separator"');
+  const sepIdx = html.indexOf('data-locklab-tab-divider="true"');
   const appIdx = html.indexOf('id="locklab-admin-tab-presets"');
 
   assert.ok(ovIdx > 0 && usIdx > ovIdx && stIdx > usIdx && dbIdx > stIdx && lgIdx > dbIdx);
   assert.ok(sepIdx > lgIdx && appIdx > sepIdx);
+  assert.doesNotMatch(html, /role="separator"/);
   assert.match(html, /Users &amp; RBAC/);
 });
 

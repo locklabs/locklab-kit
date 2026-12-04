@@ -1,6 +1,6 @@
 {
   "name": "@locklabs/ui",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Unified LockLab Bunkr-style Navbar, claim-based App Switcher, Modular Admin Control Plane, Profile Workspace, and Playwright shell contract suite",
   "license": "MIT",
   "repository": {
