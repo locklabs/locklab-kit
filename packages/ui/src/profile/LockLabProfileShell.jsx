@@ -50,7 +50,7 @@ export function LockLabProfileShell({
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8 space-y-6">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
       <div>
         <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">{title}</h1>
         {subtitle && <p className="text-xs text-slate-600 dark:text-slate-400">{subtitle}</p>}
@@ -114,16 +114,21 @@ export function LockLabProfileShell({
         </div>
       </section>
 
-      {children}
-
       <AppearanceControlsSection palettes={palettes} />
 
       <section aria-label="Progressive Web App installation" className="surface-card border border-slate-200 dark:border-slate-800 p-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Smartphone className="w-4 h-4 text-accent" aria-hidden="true" />
-            <span>Installable App (PWA)</span>
-          </h2>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Smartphone className="w-4 h-4 text-accent" aria-hidden="true" />
+              <span>Installable App (PWA)</span>
+            </h2>
+            {pwaState?.appVersion && (
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                v{String(pwaState.appVersion).replace(/^v/, '')}{pwaState.shortCommit ? ` (${pwaState.shortCommit})` : ''}
+              </span>
+            )}
+          </div>
           <p className="text-xs text-slate-600 dark:text-slate-400">
             {pwaState?.isStandalone
               ? 'Running in standalone installed app mode.'
@@ -136,6 +141,12 @@ export function LockLabProfileShell({
           </button>
         )}
       </section>
+
+      {children && (
+        <div data-locklab-zone="profile-app-sections" className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-6">
+          {children}
+        </div>
+      )}
     </div>
   );
 }
