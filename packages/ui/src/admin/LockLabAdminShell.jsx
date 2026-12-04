@@ -228,8 +228,9 @@ export function LockLabAdminShell({
           {universalTabs.map((tab, idx) => renderTabButton(tab, idx))}
           {universalTabs.length > 0 && domainTabs.length > 0 && (
             <span
-              role="separator"
-              aria-orientation="vertical"
+              role="presentation"
+              aria-hidden="true"
+              data-locklab-tab-divider="true"
               className="my-2.5 mx-1.5 w-px bg-slate-200 dark:bg-slate-800 shrink-0"
             />
           )}
