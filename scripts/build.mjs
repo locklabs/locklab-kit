@@ -61,6 +61,9 @@ async function main() {
     external: ['tailwindcss/plugin'],
   });
   fs.copyFileSync(path.join(themeDir, 'src/tokens.css'), path.join(themeDir, 'dist/tokens.css'));
+  fs.copyFileSync(path.join(themeDir, 'src/index.d.ts'), path.join(themeDir, 'dist/index.d.ts'));
+  fs.copyFileSync(path.join(themeDir, 'src/antiFoucScript.d.ts'), path.join(themeDir, 'dist/anti-fouc.d.ts'));
+  fs.copyFileSync(path.join(themeDir, 'src/tailwind-preset.d.ts'), path.join(themeDir, 'dist/tailwind-preset.d.ts'));
 
   // 2. @locklabs/logger
   const loggerDir = path.join(rootDir, 'packages/logger');
@@ -71,6 +74,7 @@ async function main() {
     outBase: 'index',
     external: ['pino', 'pino-http', 'pino-pretty', 'express', 'sequelize', 'socket.io'],
   });
+  fs.copyFileSync(path.join(loggerDir, 'src/index.d.ts'), path.join(loggerDir, 'dist/index.d.ts'));
 
   // 3. @locklabs/ui
   const uiDir = path.join(rootDir, 'packages/ui');
@@ -87,6 +91,8 @@ async function main() {
     outBase: 'testing/shellContract',
     external: ['@playwright/test', '@axe-core/playwright'],
   });
+  fs.copyFileSync(path.join(uiDir, 'src/index.d.ts'), path.join(uiDir, 'dist/index.d.ts'));
+  fs.copyFileSync(path.join(uiDir, 'src/testing/shellContract.d.ts'), path.join(uiDir, 'dist/testing/shellContract.d.ts'));
 
   console.log('✅ Built @locklabs/theme, @locklabs/logger, and @locklabs/ui');
 }

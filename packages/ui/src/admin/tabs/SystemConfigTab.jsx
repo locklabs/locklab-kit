@@ -14,7 +14,7 @@ export function SystemConfigTab({ adminFetch, setActionStatus }) {
       for (const s of data.settings || []) initial[s.key] = s.value ?? '';
       setDraft(initial);
     } catch (err) {
-      setActionStatus(err.message);
+      setActionStatus(err.message, 'error');
     }
   }, [adminFetch, setActionStatus]);
 
@@ -37,7 +37,7 @@ export function SystemConfigTab({ adminFetch, setActionStatus }) {
       setActionStatus(`Saved ${res.updatedCount} setting(s).`);
       await load();
     } catch (err) {
-      setActionStatus(err.message);
+      setActionStatus(err.message, 'error');
     } finally {
       setSaving(false);
     }
@@ -49,7 +49,7 @@ export function SystemConfigTab({ adminFetch, setActionStatus }) {
       setActionStatus(`Reset ${key} to default.`);
       await load();
     } catch (err) {
-      setActionStatus(err.message);
+      setActionStatus(err.message, 'error');
     }
   };
 

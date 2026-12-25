@@ -1,7 +1,10 @@
 import express from 'express';
 
-function toCsvCell(val) {
-  const s = String(val ?? '');
+export function toCsvCell(val) {
+  let s = String(val ?? '');
+  if (/^[=+\-@\t\r]|^\s+[=+\-@]/.test(s)) {
+    s = `'${s}`;
+  }
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

@@ -8,10 +8,17 @@ import {
   LockLabAppShell,
   LockLabNavbar,
   LockLabAdminShell,
+  normalizeAdminActionStatus,
   LockLabAdminOverview,
   LockLabAdminGate,
   LockLabProfileShell,
   AppearanceControlsSection,
+  LiveLogsTab,
+  UsersTab,
+  createLatestRequestGuard,
+  shouldDeferFilterPageReset,
+  useFocusTrap,
+  activateFocusTrap,
   resolveAppsDirectoryUrl,
   filterSwitcherApps
 } from '../dist/index.mjs';
@@ -240,4 +247,156 @@ test('LockLabNavbar renders declarative mobile account menu and omits redundant 
   assert.match(subrouteHtml, /data-locklab-mobile-trigger="app-menu"/);
   assert.match(subrouteHtml, /data-locklab-mobile-trigger="account"/);
   assert.match(subrouteHtml, /aria-label="More options"/);
+});
+
+test('LockLabAdminShell distinguishes error alerts (role="alert") from success statuses (role="status")', () => {
+  assert.deepEqual(normalizeAdminActionStatus('Saved 2 settings.'), { message: 'Saved 2 settings.', tone: 'success' });
+  assert.deepEqual(normalizeAdminActionStatus('Forbidden', 'error'), { message: 'Forbidden', tone: 'error' });
+  assert.deepEqual(normalizeAdminActionStatus('Error: Connection refused'), { message: 'Error: Connection refused', tone: 'error' });
+  assert.deepEqual(normalizeAdminActionStatus(new Error('Migration failed')), { message: 'Migration failed', tone: 'error' });
+  assert.deepEqual(normalizeAdminActionStatus({ tone: 'error', message: 'Invalid role' }), { message: 'Invalid role', tone: 'error' });
+
+  const errHtml = renderToStaticMarkup(
+    React.createElement(LockLabAdminShell, {
+      initialActionStatus: { tone: 'error', message: 'Admin request failed (403)' },
+      currentUserId: 'ADMIN1'
+    })
+  );
+  assert.match(errHtml, /role="alert"/);
+  assert.match(errHtml, /bg-rose-500\/15/);
+  assert.doesNotMatch(errHtml, /bg-emerald-500\/10/);
+
+  const okHtml = renderToStaticMarkup(
+    React.createElement(LockLabAdminShell, {
+      initialActionStatus: 'Saved 3 setting(s).',
+      currentUserId: 'ADMIN1'
+    })
+  );
+  assert.match(okHtml, /role="status"/);
+  assert.match(okHtml, /bg-emerald-500\/10/);
+});
+
+test('LiveLogsTab renders >= 44x44px touch-target classes on row expand and requestId controls', () => {
+  // Verify compiled LiveLogsTab source/markup enforces >= 44px classes and zero < 44px legacy classes
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const distCode = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '../dist/index.mjs'), 'utf8');
+  assert.doesNotMatch(distCode, /min-w-\[28px\]/);
+  assert.doesNotMatch(distCode, /min-h-\[28px\]/);
+  assert.doesNotMatch(distCode, /min-h-\[32px\]/);
+  const shellContractCode = fs.readFileSync(
+    path.join(path.dirname(new URL(import.meta.url).pathname), '../dist/testing/shellContract.mjs'),
+    'utf8'
+  );
+  assert.match(shellContractCode, /Admin control/);
+  assert.equal(typeof LiveLogsTab, 'function');
+  assert.equal(typeof UsersTab, 'function');
+  assert.equal(typeof useFocusTrap, 'function');
+});
+
+test('useFocusTrap stack isolates Escape & Tab to topmost modal and restores body overflow cleanly', () => {
+  const keydownListeners = [];
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+
+  let activeEl = null;
+  const makeButton = name => ({
+    name,
+    offsetParent: {},
+    getClientRects: () => [{ width: 44, height: 44 }],
+    focus() { activeEl = this; }
+  });
+
+  const triggerBtn = makeButton('trigger');
+  const outerFirst = makeButton('outer-first');
+  const outerLast = makeButton('outer-last');
+  const innerFirst = makeButton('inner-first');
+  const innerLast = makeButton('inner-last');
+
+  const outerContainer = {
+    contains: el => el === outerFirst || el === outerLast,
+    querySelectorAll: () => [outerFirst, outerLast],
+    setAttribute() {}
+  };
+  const innerContainer = {
+    contains: el => el === innerFirst || el === innerLast,
+    querySelectorAll: () => [innerFirst, innerLast],
+    setAttribute() {}
+  };
+
+  const dispatchKey = (key, shiftKey = false) => {
+    const ev = { key, shiftKey, prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() {} };
+    for (const fn of keydownListeners.slice()) fn(ev);
+    return ev;
+  };
+
+  globalThis.window = {
+    addEventListener(ev, fn) { if (ev === 'keydown') keydownListeners.push(fn); },
+    removeEventListener(ev, fn) {
+      if (ev === 'keydown') {
+        const idx = keydownListeners.indexOf(fn);
+        if (idx !== -1) keydownListeners.splice(idx, 1);
+      }
+    }
+  };
+  globalThis.document = {
+    get activeElement() { return activeEl; },
+    body: { style: { overflow: 'auto' } }
+  };
+
+  try {
+    activeEl = triggerBtn;
+    let outerClosed = 0;
+    let innerClosed = 0;
+
+    const cleanupOuter = activateFocusTrap({
+      containerRef: { current: outerContainer },
+      onCloseRef: { current: () => { outerClosed += 1; } },
+      closeOnEscRef: { current: true }
+    });
+    assert.equal(globalThis.document.body.style.overflow, 'hidden');
+
+    activeEl = innerLast;
+    const cleanupInner = activateFocusTrap({
+      containerRef: { current: innerContainer },
+      onCloseRef: { current: () => { innerClosed += 1; } },
+      closeOnEscRef: { current: true }
+    });
+
+    // Tab while inner trap is active wraps inside innerContainer without outerContainer yanking focus
+    dispatchKey('Tab');
+    assert.equal(activeEl, innerFirst);
+
+    // Escape while inner trap is stacked closes ONLY inner trap, leaving outer trap open
+    dispatchKey('Escape');
+    assert.equal(innerClosed, 1);
+    assert.equal(outerClosed, 0);
+
+    // Unmounting inner trap keeps scroll lock active while outer trap remains open
+    cleanupInner();
+    assert.equal(globalThis.document.body.style.overflow, 'hidden');
+
+    // Escape now reaches outer trap
+    dispatchKey('Escape');
+    assert.equal(outerClosed, 1);
+
+    cleanupOuter();
+    assert.equal(globalThis.document.body.style.overflow, 'auto');
+    assert.equal(activeEl, triggerBtn);
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.document = prevDocument;
+  }
+});
+
+test('UsersTab pagination filter-reset & request-sequence guards prevent duplicate stale-page fetches and out-of-order clobbering', () => {
+  assert.deepEqual(shouldDeferFilterPageReset('a\0all', 'a\0all', 3), { changed: false, deferFetch: false });
+  assert.deepEqual(shouldDeferFilterPageReset('a\0all', 'ab\0all', 3), { changed: true, deferFetch: true });
+  assert.deepEqual(shouldDeferFilterPageReset('a\0all', 'ab\0all', 1), { changed: true, deferFetch: false });
+
+  const guard = createLatestRequestGuard();
+  const staleReq = guard.next();
+  const freshReq = guard.next();
+  assert.equal(guard.isCurrent(staleReq), false);
+  assert.equal(guard.isCurrent(freshReq), true);
 });

@@ -55,6 +55,8 @@ test('clampMonetRgbForTheme guarantees dark text contrast in light mode and ligh
   assert.ok(dark.prB > 60);
 });
 
+import vm from 'node:vm';
+
 test('Tailwind places .btn-accent before .rounded-full so rounded-full circular controls always win', async () => {
   const result = await postcss([
     tailwindcss({
@@ -68,4 +70,60 @@ test('Tailwind places .btn-accent before .rounded-full so rounded-full circular 
   assert.ok(btnIdx !== -1, '.btn-accent missing from compiled CSS');
   assert.ok(roundIdx !== -1, '.rounded-full missing from compiled CSS');
   assert.ok(btnIdx < roundIdx, `.btn-accent (${btnIdx}) must emit before .rounded-full (${roundIdx}) so rounded-full wins`);
+});
+
+test('buildThemeBootScript defaults Android devices without saved palette to palette-system (zero FOUC)', () => {
+  function runBootScript(userAgent, stored = {}) {
+    const classes = new Set();
+    const script = buildThemeBootScript({ storagePrefix: 'gachawheel', defaultPalette: 'shibuya' });
+    const ctx = {
+      localStorage: { getItem: k => (k in stored ? stored[k] : null) },
+      navigator: { userAgent },
+      window: { matchMedia: () => ({ matches: true }) },
+      document: {
+        documentElement: {
+          style: {},
+          classList: {
+            add: (...cs) => cs.forEach(c => classes.add(c)),
+            remove: (...cs) => cs.forEach(c => classes.delete(c)),
+            toggle: (c, force) => (force ? classes.add(c) : classes.delete(c))
+          }
+        }
+      }
+    };
+    vm.runInNewContext(script, ctx);
+    return Array.from(classes);
+  }
+
+  const androidDefault = runBootScript('Mozilla/5.0 (Linux; Android 14; Pixel 8)');
+  assert.ok(androidDefault.includes('palette-system'), `Expected palette-system on Android, got ${androidDefault}`);
+  assert.ok(androidDefault.includes('style-material'));
+
+  const androidSaved = runBootScript('Mozilla/5.0 (Linux; Android 14; Pixel 8)', { gachawheel_palette: 'crimson' });
+  assert.ok(androidSaved.includes('palette-crimson'));
+
+  const desktopMac = runBootScript('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)');
+  assert.ok(desktopMac.includes('palette-shibuya'));
+  assert.ok(desktopMac.includes('style-glass'));
+});
+
+test('all package.json entrypoints and TypeScript declaration paths exist inside dist/', () => {
+  for (const pkgName of ['theme', 'logger', 'ui']) {
+    const pkgDir = path.resolve(__dirname, '../../', pkgName);
+    const pkgJson = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8'));
+    for (const field of ['main', 'module', 'types']) {
+      assert.ok(pkgJson[field]?.startsWith('./dist/'), `${pkgName} ${field} must point into ./dist/`);
+      assert.equal(fs.existsSync(path.join(pkgDir, pkgJson[field])), true, `Missing ${pkgName}/${pkgJson[field]}`);
+    }
+    for (const [subpath, target] of Object.entries(pkgJson.exports || {})) {
+      if (typeof target === 'string') {
+        assert.equal(fs.existsSync(path.join(pkgDir, target)), true, `Missing ${pkgName} export ${subpath} -> ${target}`);
+      } else {
+        for (const [cond, rel] of Object.entries(target)) {
+          assert.ok(rel.startsWith('./dist/'), `${pkgName} exports[${subpath}].${cond} must point into ./dist/`);
+          assert.equal(fs.existsSync(path.join(pkgDir, rel)), true, `Missing ${pkgName} exports[${subpath}].${cond} -> ${rel}`);
+        }
+      }
+    }
+  }
 });

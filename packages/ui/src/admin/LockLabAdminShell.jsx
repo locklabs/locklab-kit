@@ -8,11 +8,30 @@ import UsersTab from './tabs/UsersTab.jsx';
 
 const UNIVERSAL_IDS = new Set(['overview', 'users', 'settings', 'database', 'logs']);
 
+export function normalizeAdminActionStatus(input, explicitTone = null) {
+  if (!input) return null;
+  if (input instanceof Error) {
+    const msg = String(input.message || '').trim();
+    return msg ? { message: msg, tone: 'error' } : null;
+  }
+  if (typeof input === 'object') {
+    const msg = String(input.message ?? input.text ?? input.status ?? '').trim();
+    if (!msg) return null;
+    const rawTone = String(input.tone ?? input.variant ?? explicitTone ?? '').toLowerCase();
+    return { message: msg, tone: rawTone === 'error' ? 'error' : 'success' };
+  }
+  const msg = String(input).trim();
+  if (!msg) return null;
+  const isErr = String(explicitTone || '').toLowerCase() === 'error' || /^error:/i.test(msg);
+  return { message: msg, tone: isErr ? 'error' : 'success' };
+}
+
 export function LockLabAdminShell({
   isOpen = true,
   onClose,
   inline = true,
   initialTab,
+  initialActionStatus = null,
   title = 'Administration Control Plane',
   titleId = 'locklab-admin-panel-title',
   subtitle = 'Runtime configuration, schema migrations, structured audit logs, and RBAC',
@@ -102,9 +121,17 @@ export function LockLabAdminShell({
   }, [appTabs, overviewTab, sharedTabs, sharedTabOverrides, usersTabProps]);
 
   const [activeTab, setActiveTab] = useState(() => initialTab || tabs[0]?.id || 'logs');
-  const [actionStatus, setActionStatus] = useState(null);
+  const [actionStatus, setActionStatusState] = useState(() => normalizeAdminActionStatus(initialActionStatus));
   const dialogRef = useRef(null);
   const tabRefs = useRef({});
+
+  const setActionStatus = useCallback((input, explicitTone = null) => {
+    setActionStatusState(normalizeAdminActionStatus(input, explicitTone));
+  }, []);
+
+  const setActionError = useCallback(input => {
+    setActionStatusState(normalizeAdminActionStatus(input, 'error'));
+  }, []);
 
   useFocusTrap({
     isActive: Boolean(isOpen && !inline),
@@ -164,7 +191,7 @@ export function LockLabAdminShell({
         aria-controls={`locklab-admin-panel-${tab.id}`}
         onClick={() => setActiveTab(tab.id)}
         onKeyDown={e => onTabKeyDown(e, idx)}
-        className={`min-h-[44px] px-3.5 border-b-2 text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap transition ${
+        className={`min-w-[44px] min-h-[44px] px-3.5 border-b-2 text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap transition ${
           selected
             ? 'border-accent text-accent'
             : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -208,16 +235,20 @@ export function LockLabAdminShell({
 
         {actionStatus && (
           <div
-            role="status"
-            aria-live="polite"
-            className="px-6 py-2 bg-emerald-500/10 border-b border-emerald-500/30 text-xs font-medium text-emerald-800 dark:text-emerald-300 flex items-center justify-between"
+            role={actionStatus.tone === 'error' ? 'alert' : 'status'}
+            aria-live={actionStatus.tone === 'error' ? 'assertive' : 'polite'}
+            className={`px-6 py-2 border-b text-xs font-medium flex items-center justify-between gap-3 ${
+              actionStatus.tone === 'error'
+                ? 'bg-rose-500/15 border-rose-500/40 text-rose-800 dark:text-rose-200'
+                : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+            }`}
           >
-            <span>{actionStatus}</span>
+            <span>{actionStatus.message}</span>
             <button
               type="button"
               onClick={() => setActionStatus(null)}
               aria-label="Dismiss status message"
-              className="touch-target rounded-lg"
+              className="touch-target min-w-[44px] min-h-[44px] rounded-lg shrink-0"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -244,7 +275,7 @@ export function LockLabAdminShell({
             aria-labelledby={`locklab-admin-tab-${currentTab.id}`}
             className="p-6 flex-1 overflow-y-auto"
           >
-            {currentTab.render({ socket, adminFetch, currentUserId, setActionStatus })}
+            {currentTab.render({ socket, adminFetch, currentUserId, setActionStatus, setActionError })}
           </div>
         )}
       </div>

@@ -8,7 +8,7 @@ export function DatabaseTab({ adminFetch, setActionStatus }) {
     try {
       setStatus(await adminFetch('/api/admin/database'));
     } catch (err) {
-      setActionStatus(err.message);
+      setActionStatus(err.message, 'error');
     }
   }, [adminFetch, setActionStatus]);
 
@@ -20,7 +20,7 @@ export function DatabaseTab({ adminFetch, setActionStatus }) {
       setActionStatus(res.message);
       await load();
     } catch (err) {
-      setActionStatus(err.message);
+      setActionStatus(err.message, 'error');
     }
   };
 

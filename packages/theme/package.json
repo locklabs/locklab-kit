@@ -14,20 +14,23 @@
   },
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
-  "types": "./src/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "types": "./dist/index.d.ts",
       "import": "./dist/index.mjs",
       "require": "./dist/index.cjs",
       "default": "./dist/index.mjs"
     },
     "./tokens.css": "./dist/tokens.css",
     "./tailwind-preset": {
+      "types": "./dist/tailwind-preset.d.ts",
       "import": "./dist/tailwind-preset.mjs",
       "require": "./dist/tailwind-preset.cjs",
       "default": "./dist/tailwind-preset.cjs"
     },
     "./anti-fouc": {
+      "types": "./dist/anti-fouc.d.ts",
       "import": "./dist/anti-fouc.mjs",
       "require": "./dist/anti-fouc.cjs",
       "default": "./dist/anti-fouc.mjs"
