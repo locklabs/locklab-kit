@@ -7,7 +7,7 @@ import esbuild from 'esbuild';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 
-async function buildBundle({ pkgDir, entry, outBase, external = [] }) {
+async function buildBundle({ pkgDir, entry, outBase, external = [], unwrapDefaultCjs = false }) {
   const entryPath = path.join(pkgDir, entry);
   const outDir = path.join(pkgDir, 'dist');
   fs.mkdirSync(path.dirname(path.join(outDir, outBase)), { recursive: true });
@@ -35,6 +35,13 @@ async function buildBundle({ pkgDir, entry, outBase, external = [] }) {
     format: 'cjs',
     outfile: path.join(outDir, `${outBase}.cjs`),
     outExtension: { '.js': '.cjs' },
+    ...(unwrapDefaultCjs
+      ? {
+          footer: {
+            js: 'if (module.exports && module.exports.default && Object.keys(module.exports).length === 1) module.exports = module.exports.default;',
+          },
+        }
+      : {}),
   });
 }
 
@@ -58,9 +65,13 @@ async function main() {
     pkgDir: themeDir,
     entry: 'src/tailwind-preset.js',
     outBase: 'tailwind-preset',
-    external: ['tailwindcss/plugin'],
+    external: [],
+    unwrapDefaultCjs: true,
   });
   fs.copyFileSync(path.join(themeDir, 'src/tokens.css'), path.join(themeDir, 'dist/tokens.css'));
+  fs.copyFileSync(path.join(themeDir, 'src/index.d.ts'), path.join(themeDir, 'dist/index.d.ts'));
+  fs.copyFileSync(path.join(themeDir, 'src/antiFoucScript.d.ts'), path.join(themeDir, 'dist/anti-fouc.d.ts'));
+  fs.copyFileSync(path.join(themeDir, 'src/tailwind-preset.d.ts'), path.join(themeDir, 'dist/tailwind-preset.d.ts'));
 
   // 2. @locklabs/logger
   const loggerDir = path.join(rootDir, 'packages/logger');
@@ -71,6 +82,7 @@ async function main() {
     outBase: 'index',
     external: ['pino', 'pino-http', 'pino-pretty', 'express', 'sequelize', 'socket.io'],
   });
+  fs.copyFileSync(path.join(loggerDir, 'src/index.d.ts'), path.join(loggerDir, 'dist/index.d.ts'));
 
   // 3. @locklabs/ui
   const uiDir = path.join(rootDir, 'packages/ui');
@@ -87,6 +99,8 @@ async function main() {
     outBase: 'testing/shellContract',
     external: ['@playwright/test', '@axe-core/playwright'],
   });
+  fs.copyFileSync(path.join(uiDir, 'src/index.d.ts'), path.join(uiDir, 'dist/index.d.ts'));
+  fs.copyFileSync(path.join(uiDir, 'src/testing/shellContract.d.ts'), path.join(uiDir, 'dist/testing/shellContract.d.ts'));
 
   console.log('✅ Built @locklabs/theme, @locklabs/logger, and @locklabs/ui');
 }

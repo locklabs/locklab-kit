@@ -246,6 +246,22 @@ export async function assertLockLabShellContract({
     await expect(page.getByLabel('Search audit logs')).toBeVisible();
     await expect(page.getByRole('button', { name: /Persisted Audit/i })).toBeVisible();
 
+    // Enforce >= 44px touch targets across visible /admin tablist & tabpanel controls
+    const adminTargets = await page
+      .locator('[role="tablist"] a, [role="tablist"] button, [role="tabpanel"] a, [role="tabpanel"] button')
+      .evaluateAll(els =>
+        els
+          .filter(el => el.getClientRects().length > 0)
+          .map(el => {
+            const r = el.getBoundingClientRect();
+            return { text: (el.textContent || el.getAttribute('aria-label') || '').trim(), w: r.width, h: r.height };
+          })
+      );
+    for (const t of adminTargets) {
+      expect(t.h, `Admin control "${t.text}" height >= 44px`).toBeGreaterThanOrEqual(43.5);
+      expect(t.w, `Admin control "${t.text}" width >= 44px`).toBeGreaterThanOrEqual(43.5);
+    }
+
     // Keyboard ArrowRight advances focus to next tab cleanly
     await logsTab.focus();
     await page.keyboard.press('ArrowRight');

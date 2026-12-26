@@ -202,10 +202,11 @@ function clearMonetOverrides() {
   ].forEach(p => s.removeProperty(p));
 }
 
-export function detectPlatformStyle() {
-  if (typeof navigator === 'undefined') return 'material';
-  const ua = navigator.userAgent || '';
-  if (/iPad|iPhone|iPod|Macintosh/.test(ua) && (typeof window === 'undefined' || !window.MSStream)) return 'glass';
+export function detectPlatformStyle(userAgent) {
+  const hasExplicitUa = typeof userAgent === 'string';
+  if (!hasExplicitUa && typeof navigator === 'undefined') return 'material';
+  const ua = hasExplicitUa ? userAgent : (navigator.userAgent || '');
+  if (/iPad|iPhone|iPod|Macintosh/.test(ua) && (hasExplicitUa || typeof window === 'undefined' || !window.MSStream)) return 'glass';
   if (/Windows NT/.test(ua)) return 'metro';
   return 'material';
 }

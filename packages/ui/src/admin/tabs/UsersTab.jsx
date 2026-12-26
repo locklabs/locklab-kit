@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { ShieldCheck, ShieldOff, Edit3, Trash2, Users, LogOut, ChevronLeft, ChevronRight, AlertTriangle } from 'lucide-react';
 import Modal from '../../primitives/Modal.jsx';
 import UserEditModal from '../modals/UserEditModal.jsx';
@@ -18,6 +18,24 @@ function summarizeBulkResult(prefix, res) {
   return `${prefix} (${skippedCount} skipped — ${preview}${suffix}).`;
 }
 
+export function createLatestRequestGuard() {
+  let latestSeq = 0;
+  return {
+    next() {
+      latestSeq += 1;
+      return latestSeq;
+    },
+    isCurrent(seq) {
+      return seq === latestSeq;
+    }
+  };
+}
+
+export function shouldDeferFilterPageReset(prevKey, nextKey, page) {
+  if (prevKey === nextKey) return { changed: false, deferFetch: false };
+  return { changed: true, deferFetch: page !== 1 };
+}
+
 export function UsersTab({ adminFetch, currentUserId, setActionStatus, renderUserBadges, extraEditFields = [] }) {
   const [users, setUsers] = useState([]);
   const [total, setTotal] = useState(0);
@@ -31,8 +49,12 @@ export function UsersTab({ adminFetch, currentUserId, setActionStatus, renderUse
   const [busy, setBusy] = useState(false);
 
   const pageSize = 50;
+  const requestGuardRef = useRef(null);
+  if (!requestGuardRef.current) requestGuardRef.current = createLatestRequestGuard();
+  const lastFilterKeyRef = useRef(`${search}\0${filter}`);
 
   const load = useCallback(async () => {
+    const reqId = requestGuardRef.current.next();
     try {
       const params = new URLSearchParams({
         search,
@@ -41,15 +63,27 @@ export function UsersTab({ adminFetch, currentUserId, setActionStatus, renderUse
         limit: String(pageSize)
       });
       const data = await adminFetch(`/api/admin/users?${params}`);
+      if (!requestGuardRef.current.isCurrent(reqId)) return;
       setUsers(data.users || []);
       setTotal(Number(data.total || 0));
     } catch (err) {
-      setActionStatus(err.message);
+      if (!requestGuardRef.current.isCurrent(reqId)) return;
+      setActionStatus(err.message, 'error');
     }
   }, [adminFetch, search, filter, page, setActionStatus]);
 
-  useEffect(() => { load(); }, [load]);
-  useEffect(() => { setPage(1); }, [search, filter]);
+  useEffect(() => {
+    const filterKey = `${search}\0${filter}`;
+    const { changed, deferFetch } = shouldDeferFilterPageReset(lastFilterKeyRef.current, filterKey, page);
+    if (changed) {
+      lastFilterKeyRef.current = filterKey;
+      if (deferFetch) {
+        setPage(1);
+        return;
+      }
+    }
+    load();
+  }, [load, search, filter, page]);
 
   const selectableVisible = useMemo(() => users.filter(u => u.id !== 'SYSTEM01'), [users]);
   const allVisibleSelected = selectableVisible.length > 0 && selectableVisible.every(u => selectedIds.has(u.id));
@@ -93,7 +127,7 @@ export function UsersTab({ adminFetch, currentUserId, setActionStatus, renderUse
       setActionStatus(`${!target.isAdmin ? 'Granted' : 'Removed'} admin role for ${target.nickname} (${target.id}).`);
       await load();
     } catch (err) {
-      setActionStatus(err.message);
+      setActionStatus(err.message, 'error');
     }
   };
 
@@ -105,7 +139,7 @@ export function UsersTab({ adminFetch, currentUserId, setActionStatus, renderUse
       clearSelection();
       await load();
     } catch (err) {
-      setActionStatus(err.message);
+      setActionStatus(err.message, 'error');
     } finally {
       setBusy(false);
     }
@@ -123,7 +157,7 @@ export function UsersTab({ adminFetch, currentUserId, setActionStatus, renderUse
       clearSelection();
       await load();
     } catch (err) {
-      setActionStatus(err.message);
+      setActionStatus(err.message, 'error');
     } finally {
       setBusy(false);
     }
@@ -146,7 +180,7 @@ export function UsersTab({ adminFetch, currentUserId, setActionStatus, renderUse
       setDeleteTargets([]);
       await load();
     } catch (err) {
-      setActionStatus(err.message);
+      setActionStatus(err.message, 'error');
     } finally {
       setBusy(false);
     }
@@ -161,7 +195,10 @@ export function UsersTab({ adminFetch, currentUserId, setActionStatus, renderUse
           <input
             type="search"
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={e => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search users by ID, display name, or email..."
             aria-label="Search users"
             className="flex-1 min-w-[200px] max-w-md min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs"
@@ -172,7 +209,10 @@ export function UsersTab({ adminFetch, currentUserId, setActionStatus, renderUse
                 key={f.id}
                 type="button"
                 aria-pressed={filter === f.id}
-                onClick={() => setFilter(f.id)}
+                onClick={() => {
+                  setFilter(f.id);
+                  setPage(1);
+                }}
                 className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold border transition ${
                   filter === f.id
                     ? 'btn-accent border-transparent'

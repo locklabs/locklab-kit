@@ -14,14 +14,16 @@
   },
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
-  "types": "./src/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "types": "./dist/index.d.ts",
       "import": "./dist/index.mjs",
       "require": "./dist/index.cjs",
       "default": "./dist/index.mjs"
     },
     "./testing": {
+      "types": "./dist/testing/shellContract.d.ts",
       "import": "./dist/testing/shellContract.mjs",
       "require": "./dist/testing/shellContract.cjs",
       "default": "./dist/testing/shellContract.mjs"

@@ -8,4 +8,4 @@ export {
 } from './requestContext.js';
 export { AUDIT_LOG_TABLE, defineAuditLogModel, createAuditLogMigration } from './auditModel.js';
 export { ADMIN_LOGS_ROOM, attachAdminLogSocket, evictAdminSockets } from './socketBridge.js';
-export { createAdminLogsRouter, formatLogsCsv, formatLogsNdjson } from './adminLogsRouter.js';
+export { createAdminLogsRouter, formatLogsCsv, formatLogsNdjson, toCsvCell } from './adminLogsRouter.js';

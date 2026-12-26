@@ -118,6 +118,7 @@ export function createLoggerService({
       ...(entry.details || {}),
       ...(entry.http ? { http: entry.http } : {}),
       ...(entry.err ? { err: entry.err } : {}),
+      ...(entry.nickname ? { nickname: entry.nickname } : {}),
       ...(entry.roomCode ? { roomCode: entry.roomCode } : {}),
       ...(entry.tileIndex !== null && entry.tileIndex !== undefined ? { tileIndex: entry.tileIndex } : {}),
       ...(entry.tileContent ? { tileContent: entry.tileContent } : {})
@@ -290,55 +291,151 @@ export function createLoggerService({
     };
   }
 
+  function normalizeAuditRow(r) {
+    let parsedMeta = null;
+    if (r.meta_json) {
+      if (typeof r.meta_json === 'object') {
+        parsedMeta = r.meta_json;
+      } else {
+        try { parsedMeta = JSON.parse(r.meta_json); } catch {}
+      }
+    }
+    const metaObj = parsedMeta && typeof parsedMeta === 'object' && !Array.isArray(parsedMeta) ? parsedMeta : null;
+    return {
+      id: r.id,
+      timestamp: new Date(r.timestamp).toISOString(),
+      level: r.level,
+      service: r.service,
+      module: r.module,
+      action: r.action,
+      requestId: r.request_id,
+      userId: r.user_id,
+      nickname: metaObj?.nickname ?? null,
+      actor: r.actor,
+      ...(metaObj?.roomCode !== undefined ? { roomCode: metaObj.roomCode } : {}),
+      ...(metaObj?.tileIndex !== undefined ? { tileIndex: metaObj.tileIndex } : {}),
+      ...(metaObj?.tileContent !== undefined ? { tileContent: metaObj.tileContent } : {}),
+      message: r.message,
+      details: parsedMeta,
+      ...(metaObj?.http ? { http: metaObj.http } : {}),
+      ...(metaObj?.err ? { err: metaObj.err } : {})
+    };
+  }
+
   async function queryLogs(opts = {}) {
     const source = String(opts.source || 'live').toLowerCase();
-    const Op = resolveSequelizeOp(activeAuditModel?.sequelize || sequelize);
+    const seq = activeAuditModel?.sequelize || sequelize;
+    const Op = resolveSequelizeOp(seq);
     if (source !== 'audit' || !activeAuditModel || !Op) {
       return getRecentLogs(opts);
     }
+
+    const safeOffset = Math.max(0, parseInt(opts.offset, 10) || 0);
+    const safeLimit = Math.min(1000, Math.max(1, parseInt(opts.limit, 10) || 100));
+    const hasSqlFunctions = Boolean(
+      typeof seq?.where === 'function' &&
+      typeof seq?.fn === 'function' &&
+      typeof seq?.col === 'function'
+    );
+
     const where = {};
+    const andConditions = [];
+    let requiresPostFilter = !hasSqlFunctions;
+
     if (opts.level && opts.level !== 'all') {
       const aliases = LEVEL_FILTER_ALIASES[String(opts.level).toLowerCase()] || [String(opts.level).toLowerCase()];
       where.level = { [Op.in]: aliases };
     }
-    if (opts.module && opts.module.trim()) where.module = opts.module.trim();
-    if (opts.requestId && opts.requestId.trim()) where.request_id = opts.requestId.trim();
-    if (opts.from || opts.to) {
+    if (opts.requestId && opts.requestId.trim()) {
+      where.request_id = opts.requestId.trim();
+    }
+
+    const fromTs = opts.from ? Date.parse(opts.from) : NaN;
+    const toTs = opts.to ? Date.parse(opts.to) : NaN;
+    if (Number.isFinite(fromTs) || Number.isFinite(toTs)) {
       where.timestamp = {};
-      if (opts.from && Number.isFinite(Date.parse(opts.from))) where.timestamp[Op.gte] = new Date(opts.from);
-      if (opts.to && Number.isFinite(Date.parse(opts.to))) where.timestamp[Op.lte] = new Date(opts.to);
+      if (Number.isFinite(fromTs)) where.timestamp[Op.gte] = new Date(fromTs);
+      if (Number.isFinite(toTs)) where.timestamp[Op.lte] = new Date(toTs);
+    }
+
+    if (opts.module && opts.module.trim()) {
+      const modLower = opts.module.trim().toLowerCase();
+      if (hasSqlFunctions) {
+        andConditions.push(seq.where(seq.fn('LOWER', seq.col('module')), modLower));
+      }
+    }
+
+    const hasJsonOrLikeEscape = val => /["\\]/.test(val);
+
+    if (opts.action && opts.action.trim()) {
+      const actLower = opts.action.trim().toLowerCase();
+      if (hasJsonOrLikeEscape(actLower)) {
+        requiresPostFilter = true;
+      } else {
+        if (/[%_]/.test(actLower)) requiresPostFilter = true;
+        if (hasSqlFunctions && Op.like) {
+          andConditions.push(seq.where(seq.fn('LOWER', seq.col('action')), { [Op.like]: `%${actLower}%` }));
+        } else {
+          requiresPostFilter = true;
+        }
+      }
+    }
+
+    if (opts.roomCode && opts.roomCode.trim()) {
+      requiresPostFilter = true;
+      const rcLower = opts.roomCode.trim().toLowerCase();
+      if (!hasJsonOrLikeEscape(rcLower) && hasSqlFunctions && Op.like) {
+        andConditions.push(seq.where(seq.fn('LOWER', seq.col('meta_json')), { [Op.like]: `%${rcLower}%` }));
+      }
+    }
+
+    if (opts.search && String(opts.search).trim()) {
+      requiresPostFilter = true;
+      const sLower = String(opts.search).trim().toLowerCase();
+      if (!hasJsonOrLikeEscape(sLower) && hasSqlFunctions && Op.like && Op.or) {
+        const searchCols = ['message', 'action', 'module', 'request_id', 'user_id', 'actor', 'meta_json'];
+        andConditions.push({
+          [Op.or]: searchCols.map(col => seq.where(seq.fn('LOWER', seq.col(col)), { [Op.like]: `%${sLower}%` }))
+        });
+      }
+    }
+
+    if (andConditions.length > 0 && Op.and) {
+      where[Op.and] = andConditions;
+    }
+
+    if (!requiresPostFilter) {
+      let total = 0;
+      if (typeof activeAuditModel.count === 'function') {
+        total = Number(await activeAuditModel.count({ where })) || 0;
+      } else {
+        const countRows = await activeAuditModel.findAll({
+          where,
+          attributes: [[seq.fn('COUNT', seq.col('id')), 'cnt']],
+          raw: true
+        });
+        total = Number(countRows?.[0]?.cnt ?? 0) || 0;
+      }
+      const rows = await activeAuditModel.findAll({
+        where,
+        order: [['timestamp', 'DESC'], ['id', 'DESC']],
+        limit: safeLimit,
+        offset: safeOffset,
+        raw: true
+      });
+      return {
+        total,
+        logs: rows.map(normalizeAuditRow)
+      };
     }
 
     const rows = await activeAuditModel.findAll({
       where,
-      order: [['timestamp', 'DESC']],
-      limit: 1000,
+      order: [['timestamp', 'DESC'], ['id', 'DESC']],
       raw: true
     });
-
-    const normalized = rows.map(r => {
-      let parsedMeta = null;
-      if (r.meta_json) {
-        try { parsedMeta = JSON.parse(r.meta_json); } catch {}
-      }
-      return {
-        id: r.id,
-        timestamp: new Date(r.timestamp).toISOString(),
-        level: r.level,
-        service: r.service,
-        module: r.module,
-        action: r.action,
-        requestId: r.request_id,
-        userId: r.user_id,
-        actor: r.actor,
-        message: r.message,
-        details: parsedMeta
-      };
-    });
-
+    const normalized = rows.map(normalizeAuditRow);
     const filtered = filterEntries(normalized, opts);
-    const safeOffset = Math.max(0, parseInt(opts.offset, 10) || 0);
-    const safeLimit = Math.min(1000, Math.max(1, parseInt(opts.limit, 10) || 100));
     return {
       total: filtered.length,
       logs: filtered.slice(safeOffset, safeOffset + safeLimit)
