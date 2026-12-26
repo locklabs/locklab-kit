@@ -7,7 +7,7 @@ import esbuild from 'esbuild';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 
-async function buildBundle({ pkgDir, entry, outBase, external = [] }) {
+async function buildBundle({ pkgDir, entry, outBase, external = [], unwrapDefaultCjs = false }) {
   const entryPath = path.join(pkgDir, entry);
   const outDir = path.join(pkgDir, 'dist');
   fs.mkdirSync(path.dirname(path.join(outDir, outBase)), { recursive: true });
@@ -35,6 +35,13 @@ async function buildBundle({ pkgDir, entry, outBase, external = [] }) {
     format: 'cjs',
     outfile: path.join(outDir, `${outBase}.cjs`),
     outExtension: { '.js': '.cjs' },
+    ...(unwrapDefaultCjs
+      ? {
+          footer: {
+            js: 'if (module.exports && module.exports.default && Object.keys(module.exports).length === 1) module.exports = module.exports.default;',
+          },
+        }
+      : {}),
   });
 }
 
@@ -58,7 +65,8 @@ async function main() {
     pkgDir: themeDir,
     entry: 'src/tailwind-preset.js',
     outBase: 'tailwind-preset',
-    external: ['tailwindcss/plugin'],
+    external: [],
+    unwrapDefaultCjs: true,
   });
   fs.copyFileSync(path.join(themeDir, 'src/tokens.css'), path.join(themeDir, 'dist/tokens.css'));
   fs.copyFileSync(path.join(themeDir, 'src/index.d.ts'), path.join(themeDir, 'dist/index.d.ts'));

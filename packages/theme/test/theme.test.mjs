@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import postcss from 'postcss';
 import tailwindcss from 'tailwindcss';
-import { VALID_PALETTES, clampMonetRgbForTheme } from '../dist/index.mjs';
+import { VALID_PALETTES, clampMonetRgbForTheme, detectPlatformStyle } from '../dist/index.mjs';
 import { buildThemeBootScript } from '../dist/anti-fouc.mjs';
 
 const require = createRequire(import.meta.url);
@@ -23,7 +23,14 @@ test('tokens.css defines all Spatial Ceramic palettes and preserves circular con
   assert.doesNotMatch(css, /@tailwind/, 'tokens.css must stay free of @tailwind directives so LightningCSS @import ordering stays valid');
 });
 
-test('tailwind preset registers component classes in Tailwind components layer so utilities override cleanly', () => {
+test('tailwind preset registers component classes in Tailwind components layer and loads cleanly in both CJS and ESM', async () => {
+  const esmPresetMod = await import('../dist/tailwind-preset.mjs');
+  const esmPreset = esmPresetMod.default;
+  assert.equal(esmPreset.darkMode, 'class');
+  assert.equal(preset.darkMode, 'class');
+  assert.equal(Array.isArray(esmPreset.plugins), true);
+  assert.equal(esmPreset.plugins.length, 1);
+
   const recordedComponents = [];
   assert.equal(Array.isArray(preset.plugins), true);
   assert.equal(preset.plugins.length, 1);
@@ -46,6 +53,9 @@ test('buildThemeBootScript encodes storagePrefix and defaults safely and CJS/ESM
   assert.ok(VALID_PALETTES.includes('shibuya'));
   assert.equal(typeof cjsTheme.ThemeProvider, 'function');
   assert.equal(typeof cjsTheme.useTheme, 'function');
+  assert.equal(detectPlatformStyle('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)'), 'glass');
+  assert.equal(detectPlatformStyle('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'metro');
+  assert.equal(detectPlatformStyle('Mozilla/5.0 (Linux; Android 14; Pixel 8)'), 'material');
 });
 
 test('clampMonetRgbForTheme guarantees dark text contrast in light mode and light luminance in dark mode', () => {

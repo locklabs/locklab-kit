@@ -18,7 +18,10 @@ export function createAuditLogMigration(options?: Record<string, unknown>): {
   down: (queryInterface: any) => Promise<void>;
 };
 
-export function attachAdminLogSocket(io: any, options?: { isAdminSocket?: (socket: any) => boolean | Promise<boolean> }): void;
+export function attachAdminLogSocket(
+  io: any,
+  options?: { isAdminSocket?: (socket: any) => boolean | Promise<boolean> }
+): () => void;
 export function evictAdminSockets(io: any, criteria?: Record<string, unknown>): number;
 
 export function toCsvCell(val: unknown): string;

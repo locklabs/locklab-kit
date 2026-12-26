@@ -41,7 +41,7 @@ export function AppearanceControlsSection(props?: Record<string, any>): React.Re
 export function Modal(props: Record<string, any>): React.ReactElement | null;
 export function Drawer(props: Record<string, any>): React.ReactElement | null;
 export function StatusBanner(props: Record<string, any>): React.ReactElement | null;
-export function SyncStatusPill(props: Record<string, any>): React.ReactElement;
+export function SyncStatusPill(props: Record<string, any>): React.ReactElement | null;
 
 export function activateFocusTrap(options: Record<string, any>): (() => void) | undefined;
 export function useFocusTrap(options: {
@@ -52,7 +52,18 @@ export function useFocusTrap(options: {
   returnFocus?: boolean;
   closeOnEsc?: boolean;
 }): void;
-export function useHaptics(): Record<string, () => void>;
+export function useHaptics(): {
+  isSupported: boolean;
+  tick: () => boolean;
+  tap: () => boolean;
+  success: () => boolean;
+  pattern: (pat?: number | number[]) => boolean;
+};
 export function isReducedMotionPreferred(): boolean;
-export function triggerHaptic(pattern?: number | number[]): void;
-export function useWakeLock(active?: boolean): void;
+export function triggerHaptic(pattern?: number | number[]): boolean;
+export function useWakeLock(enabled?: boolean): {
+  isSupported: boolean;
+  isLocked: boolean;
+  request: () => Promise<boolean>;
+  release: () => Promise<void>;
+};

@@ -18,8 +18,8 @@ export const VALID_THEMES: readonly LockLabThemeMode[];
 export const VALID_STYLES: readonly LockLabPlatformStyle[];
 export const VALID_PALETTES: readonly LockLabPalette[];
 export const PALETTE_LABELS: Record<LockLabPalette, string>;
-export const DARK_THEME_BG: string;
-export const LIGHT_THEME_BG: string;
+export const DARK_THEME_BG: Record<string, string>;
+export const LIGHT_THEME_BG: Record<string, string>;
 
 export interface ThemeContextValue {
   theme: LockLabThemeMode;
@@ -27,10 +27,11 @@ export interface ThemeContextValue {
   setTheme: (theme: LockLabThemeMode) => void;
   toggleTheme: () => void;
   style: LockLabPlatformStyle;
-  effectiveStyle: 'glass' | 'material' | 'metro';
+  resolvedStyle: 'glass' | 'material' | 'metro';
   setStyle: (style: LockLabPlatformStyle) => void;
   palette: LockLabPalette;
   setPalette: (palette: LockLabPalette) => void;
+  paletteLabel: string;
 }
 
 export interface ThemeProviderProps {
@@ -49,8 +50,13 @@ export function clampMonetRgbForTheme(
   g: number,
   b: number,
   isDark: boolean
-): { prR: number; prG: number; prB: number; onPrimary: string };
-export function updateStatusBarTheme(isDark: boolean): void;
+): { prR: number; prG: number; prB: number; onPrimary: string; onPrimarySubtle: string };
+export function updateStatusBarTheme(
+  isDark: boolean,
+  effectiveStyle?: string,
+  currentPalette?: string,
+  defaultPalette?: string
+): string;
 export function detectPlatformStyle(userAgent?: string): 'glass' | 'material' | 'metro';
 export function buildThemeBootScript(options?: {
   storagePrefix?: string;

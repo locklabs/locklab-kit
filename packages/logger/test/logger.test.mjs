@@ -338,6 +338,26 @@ test('queryLogs(source=audit) restores roomCode/tileContent, matches module case
   const oldTileSearch = await logger.queryLogs({ source: 'audit', search: 'ancient bingo tile' });
   assert.equal(oldTileSearch.total, 1);
   assert.equal(oldTileSearch.logs[0].id, 'log_old_1');
+
+  // 5. Quoted & backslash search terms in meta_json / message match identically across live and persisted audit
+  logger.logAlert({
+    module: 'gameplay',
+    action: 'quote_test',
+    roomCode: 'QROOM',
+    tileContent: 'Someone shouted "BINGO!" loudly',
+    message: 'Archive path C:\\games\\bingo\\data\\'
+  });
+  await logger.flush();
+
+  const quotedLive = logger.getRecentLogs({ search: '"BINGO!"' });
+  const quotedAudit = await logger.queryLogs({ source: 'audit', search: '"BINGO!"' });
+  assert.equal(quotedLive.total, 1);
+  assert.equal(quotedAudit.total, 1);
+  assert.equal(quotedAudit.logs[0].roomCode, 'QROOM');
+
+  const slashAudit = await logger.queryLogs({ source: 'audit', search: 'C:\\games\\bingo\\data\\' });
+  assert.equal(slashAudit.total, 1);
+  assert.equal(slashAudit.logs[0].roomCode, 'QROOM');
 });
 
 test('formatLogsCsv / toCsvCell neutralizes spreadsheet formula injection (CWE-1236)', () => {

@@ -365,20 +365,26 @@ export function createLoggerService({
       }
     }
 
+    const hasJsonOrLikeEscape = val => /["\\]/.test(val);
+
     if (opts.action && opts.action.trim()) {
       const actLower = opts.action.trim().toLowerCase();
-      if (/[%_]/.test(actLower)) requiresPostFilter = true;
-      if (hasSqlFunctions && Op.like) {
-        andConditions.push(seq.where(seq.fn('LOWER', seq.col('action')), { [Op.like]: `%${actLower}%` }));
-      } else {
+      if (hasJsonOrLikeEscape(actLower)) {
         requiresPostFilter = true;
+      } else {
+        if (/[%_]/.test(actLower)) requiresPostFilter = true;
+        if (hasSqlFunctions && Op.like) {
+          andConditions.push(seq.where(seq.fn('LOWER', seq.col('action')), { [Op.like]: `%${actLower}%` }));
+        } else {
+          requiresPostFilter = true;
+        }
       }
     }
 
     if (opts.roomCode && opts.roomCode.trim()) {
       requiresPostFilter = true;
       const rcLower = opts.roomCode.trim().toLowerCase();
-      if (hasSqlFunctions && Op.like) {
+      if (!hasJsonOrLikeEscape(rcLower) && hasSqlFunctions && Op.like) {
         andConditions.push(seq.where(seq.fn('LOWER', seq.col('meta_json')), { [Op.like]: `%${rcLower}%` }));
       }
     }
@@ -386,7 +392,7 @@ export function createLoggerService({
     if (opts.search && String(opts.search).trim()) {
       requiresPostFilter = true;
       const sLower = String(opts.search).trim().toLowerCase();
-      if (hasSqlFunctions && Op.like && Op.or) {
+      if (!hasJsonOrLikeEscape(sLower) && hasSqlFunctions && Op.like && Op.or) {
         const searchCols = ['message', 'action', 'module', 'request_id', 'user_id', 'actor', 'meta_json'];
         andConditions.push({
           [Op.or]: searchCols.map(col => seq.where(seq.fn('LOWER', seq.col(col)), { [Op.like]: `%${sLower}%` }))
